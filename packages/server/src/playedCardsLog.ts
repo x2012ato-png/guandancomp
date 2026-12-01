@@ -57,7 +57,12 @@ export class PlayedCardsLog {
       case 'passed': return `${player(event.seat)} 不要`;
       case 'trickWon': return `${player(event.seat)} 赢得本轮；${player(event.leader)} ${event.jiefeng ? '接风首出' : '下轮首出'}`;
       case 'playerFinished': return `${player(event.seat)} 出完，排名第 ${event.place}`;
-      case 'antiTribute': return `${event.seats.map(player).join('、')} 抗贡`;
+      case 'antiTribute': {
+        const jokers = event.jokers?.length
+          ? `（大王：${event.jokers.map(j => `${player(j.seat)} ${j.count}张`).join('、')}）`
+          : '';
+        return `${event.seats.map(player).join('、')} 抗贡${jokers}`;
+      }
       case 'tributeRequired': return `${event.payers.map(player).join('、')} 需要进贡`;
       case 'tributePaid': return `${player(event.from)} 进贡 ${cardLabel(event.card)}（ID ${event.card}）`;
       case 'tributeAssigned': return event.links.map(link => `${player(link.from)} 向 ${player(link.to)} 进贡 ${cardLabel(link.card)}（ID ${link.card}）`).join('；');

@@ -213,9 +213,9 @@ describe('进贡 / 还贡 / 抗贡', () => {
     expect(checkInvariants(s)).toBeNull();
   });
 
-  it('双下：两人进贡，大牌归头游；默认还贡牌只对双方可见', () => {
+  it('双下：两人进贡，大牌归头游；默认公开还贡牌给所有玩家', () => {
     let s = startWithTribute([0, 2, 1, 3], false);
-    expect(s.config.publicReturnCard).toBe(false);
+    expect(s.config.publicReturnCard).toBe(true);
     expect(s.tribute).toMatchObject({ kind: 'double', payers: [1, 3], receivers: [0, 2] });
     const t1 = validTributeCards(s.hands[1], s.level)[0]!;
     const t3 = validTributeCards(s.hands[3], s.level)[0]!;
@@ -226,15 +226,15 @@ describe('进贡 / 还贡 / 抗贡', () => {
     const links = s.tribute!.links;
     expect(links.map((l) => l.to).sort()).toEqual([0, 2]);
     for (const l of links) {
-      const r = reduce(s, { type: 'returnTribute', seat: l.to, card: validReturnCards(s.hands[l.to], s.level, s.config)[0]! });
+      const returnCard = validReturnCards(s.hands[l.to], s.level, s.config)[0]!;
+      const r = reduce(s, { type: 'returnTribute', seat: l.to, card: returnCard });
       expect(r.ok).toBe(true);
       if (!r.ok) return;
-      const outsider = ([0, 1, 2, 3] as Seat[]).find((x) => x !== l.to && x !== l.from)!;
-      const ev = eventsForSeat(r.events, outsider)[0]!;
-      expect(ev).toMatchObject({ type: 'tributeReturned', card: null });
-      const seen = toPlayerView(r.state, outsider).tribute!.links.find((x) => x.from === l.from)!;
-      expect(seen).toMatchObject({ returned: true, returnCard: null });
-      expect(toPlayerView(r.state, l.from).tribute!.links.find((x) => x.from === l.from)!.returnCard).not.toBeNull();
+      for (const seat of [0, 1, 2, 3] as Seat[]) {
+        expect(eventsForSeat(r.events, seat)).toContainEqual({ type: 'tributeReturned', from: l.to, to: l.from, card: returnCard });
+        const seen = toPlayerView(r.state, seat).tribute!.links.find((x) => x.from === l.from)!;
+        expect(seen).toMatchObject({ returned: true, returnCard });
+      }
       s = r.state;
     }
     expect(s.phase).toBe('playing');
@@ -242,27 +242,71 @@ describe('进贡 / 还贡 / 抗贡', () => {
     expect(checkInvariants(s)).toBeNull();
   });
 
-  it('配置公开时向所有玩家公开还贡牌和对应的进贡关系', () => {
-    let s = startWithTribute([0, 1, 2, 3], false, makeRules({ publicReturnCard: true }));
+  it('配置关闭公开还贡时，还贡牌只对进还贡双方可见', () => {
+    let s = startWithTribute([0, 1, 2, 3], false, makeRules({ publicReturnCard: false }));
     const tributeCard = validTributeCards(s.hands[3], s.level)[0]!;
     s = ok(s, { type: 'tribute', seat: 3, card: tributeCard });
     const returnCard = validReturnCards(s.hands[0], s.level, s.config)[0]!;
     const result = reduce(s, { type: 'returnTribute', seat: 0, card: returnCard });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    for (const seat of [0, 1, 2, 3] as Seat[]) {
+    for (const seat of [0, 3] as Seat[]) {
       expect(toPlayerView(result.state, seat).tribute!.links).toMatchObject([
         { from: 3, to: 0, card: tributeCard, returned: true, returnCard },
       ]);
       expect(eventsForSeat(result.events, seat)).toContainEqual({ type: 'tributeReturned', from: 0, to: 3, card: returnCard });
     }
+    for (const outsider of [1, 2] as Seat[]) {
+      expect(toPlayerView(result.state, outsider).tribute!.links).toMatchObject([
+        { from: 3, to: 0, card: tributeCard, returned: true, returnCard: null },
+      ]);
+      expect(eventsForSeat(result.events, outsider)).toContainEqual({ type: 'tributeReturned', from: 0, to: 3, card: null });
+    }
   });
 
-  it('抗贡：进贡方持有两张大王，头游先出', () => {
+  it('抗贡：进贡方持有两张大王，头游先出，并记录大王所在座位', () => {
     const s = startWithTribute([0, 1, 2, 3], true);
     expect(s.phase).toBe('playing');
     expect(s.turn).toBe(0);
     expect(s.antiTribute).toEqual([3]);
+    expect(s.antiTributeJokers).toEqual([{ seat: 3, count: 2 }]);
+    for (const seat of [0, 1, 2, 3] as Seat[]) {
+      expect(toPlayerView(s, seat).antiTributeJokers).toEqual([{ seat: 3, count: 2 }]);
+    }
+  });
+
+  it('双下抗贡：分别记录一人持两张大王与两人各持一张大王的座位分布', () => {
+    let singleHolder: GameState | null = null;
+    let splitHolders: GameState | null = null;
+    for (let seed = 1; seed < 1000 && (!singleHolder || !splitHolders); seed++) {
+      const r = reduce(afterHand([0, 2, 1, 3], seed), { type: 'startHand' });
+      if (!r.ok || !r.state.antiTribute) continue;
+      const jokers = r.state.antiTributeJokers ?? [];
+      if (jokers.length === 1 && !singleHolder) {
+        singleHolder = r.state;
+        expect(jokers[0]!.count).toBe(2);
+        expect([1, 3]).toContain(jokers[0]!.seat);
+        expect(r.events.map((e) => e.event)).toContainEqual({
+          type: 'antiTribute',
+          seats: [1, 3],
+          jokers,
+        });
+      }
+      if (jokers.length === 2 && !splitHolders) {
+        splitHolders = r.state;
+        expect(jokers).toEqual([
+          { seat: 1, count: 1 },
+          { seat: 3, count: 1 },
+        ]);
+        expect(r.events.map((e) => e.event)).toContainEqual({
+          type: 'antiTribute',
+          seats: [1, 3],
+          jokers,
+        });
+      }
+    }
+    expect(singleHolder).not.toBeNull();
+    expect(splitHolders).not.toBeNull();
   });
 
   it('双下贡牌相同：按顺时针各给下家（R7），头游下家先出（R8）', () => {

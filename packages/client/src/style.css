@@ -251,7 +251,29 @@
 .in-game .controls .wild-choice select{min-width:0;max-width:220px;flex:0 1 auto}
 
 /* Portrait layout gives each player's latest action its own row. */
-.landscape-compact-toggle{display:none}
+.roombar-status{display:inline-flex;align-items:center}
+.roombar-status span:last-child{display:inline}
+.settings-overlay{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:16px;background:#071b17c9}
+.settings-dialog{width:min(100%,460px);max-height:calc(100dvh - 32px);overflow:auto;background:#173c32;border:1px solid #d6b76d;border-radius:12px;padding:20px;box-shadow:0 18px 60px #0009}
+.settings-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.settings-header h2{font-size:21px;margin:2px 0 0}
+.settings-close{padding:4px 10px;line-height:1.2;font-size:18px;border-color:#ffffff2a}
+.settings-list{display:grid;gap:12px}
+.settings-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border-radius:8px;background:#102c27;border:1px solid #ffffff1c}
+.settings-item-text{display:grid;gap:3px;min-width:0}
+.settings-item-text strong{font-size:14px;color:#f4efdf}
+.settings-item-text small{font-size:12px;line-height:1.45;color:#a8bfb2}
+.settings-roomcode,.settings-item-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.settings-roomcode .roomid{margin:0;font-size:19px;letter-spacing:.04em}
+.settings-sub-button{padding:6px 10px;font-size:12px}
+.settings-switch{min-width:68px;padding:6px 12px;font-size:12px;font-weight:700;border-color:#ffffff40;background:#ffffff10;color:#d7e3dc}
+.settings-switch[aria-checked="true"]{background:#d5b36d;color:#172c23;border-color:#d5b36d}
+.settings-switch[aria-checked="true"]:hover{background:#e5c88c}
+.settings-actions{display:flex;justify-content:flex-end;margin-top:16px}
+@media (max-width:480px){
+  .settings-item{flex-direction:column;align-items:stretch}
+  .settings-roomcode,.settings-item-actions{justify-content:space-between}
+}
 @media (orientation:portrait) and (max-width:700px){
   .room-actions{flex-wrap:wrap;max-width:100%}
   main.in-game.six-row-layout{--six-row-page-inset:12px;--six-row-table-border:7px;--six-row-table-inset:10px;padding-left:var(--six-row-page-inset)}
@@ -381,8 +403,6 @@
   .in-game .controls .wild-choice{display:grid;gap:6px;white-space:normal}
   .in-game .controls .wild-choice select{max-width:100%}
   .in-game .coach-advice,.in-game .tribute-info,.in-game .result{grid-column:1 / -1}
-  .in-game .landscape-compact-toggle,.in-room .landscape-compact-toggle{display:inline-block}
-  .landscape-compact-toggle[aria-pressed="true"]{background:#d5b36d;color:#172c23;border-color:#d5b36d}
   .in-game.compact-landscape .center-hand,.in-game.compact-landscape .center h2,.in-game.compact-landscape .center p{display:none}
   .in-game.compact-landscape .table{height:clamp(192px,calc(84vh - 88px),704px)}
 }

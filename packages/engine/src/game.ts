@@ -56,6 +56,7 @@ export function createGame(config: RulesConfig = DEFAULT_RULES, seed: number | s
     playedCards: [],
     tribute: null,
     antiTribute: null,
+    antiTributeJokers: null,
     lastResult: null,
     matchWinner: null,
   };
@@ -172,6 +173,7 @@ function startHand(state: GameState): ReduceResult {
     playedCards: [],
     tribute: null,
     antiTribute: null,
+    antiTributeJokers: null,
   };
 
   const prev = state.lastResult;
@@ -190,8 +192,12 @@ function startHand(state: GameState): ReduceResult {
   const head = prev.finishOrder[0]!;
   if (plan.kind === 'none') return { ok: true, state: startPlaying(base, head), events };
   if (plan.kind === 'anti') {
-    events.push(pub({ type: 'antiTribute', seats: plan.payers }));
-    return { ok: true, state: startPlaying({ ...base, antiTribute: plan.payers }, head), events };
+    events.push(pub({ type: 'antiTribute', seats: plan.payers, jokers: plan.jokers }));
+    return {
+      ok: true,
+      state: startPlaying({ ...base, antiTribute: plan.payers, antiTributeJokers: plan.jokers }, head),
+      events,
+    };
   }
   events.push(pub({ type: 'tributeRequired', kind: plan.kind, payers: plan.payers }));
   return {

@@ -48,4 +48,16 @@ describe('played cards log', () => {
     expect(result).toContain('还贡（牌面未公开）');
     expect(result).not.toContain('♠3');
   });
+
+  it('records big joker holders on anti-tribute events', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guandan-log-test-')); directories.push(dir);
+    const path = join(dir, 'played_cards_log.md');
+    const log = new PlayedCardsLog(path);
+    log.record('666888', seats, [
+      pub({ type: 'handStarted', handNo: 2, level: 3, levelTeam: 0 }),
+      pub({ type: 'antiTribute', seats: [1, 3], jokers: [{ seat: 1, count: 1 }, { seat: 3, count: 1 }] }),
+    ]);
+    const result = readFileSync(path, 'utf8');
+    expect(result).toContain('乙（座位 1）、丁（座位 3） 抗贡（大王：乙（座位 1） 1张、丁（座位 3） 1张）');
+  });
 });

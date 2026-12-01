@@ -159,4 +159,17 @@ describe('教练持牌推测和推演说明', () => {
     expect(insights.possibilities[1]).not.toContain('可能持有 5');
     expect(insights.possibilities[2]).not.toContain('可能持有 5');
   });
+
+  it('抗贡时在已知信息中说明大王分布，且不误判仍持有大王的对手没有王', () => {
+    const view = toPlayerView(playingState([cards('S3 D3'), cards('BJ D5'), cards('S6 D6'), cards('BJ D7')], {
+      antiTribute: [1, 3],
+      antiTributeJokers: [{ seat: 1, count: 1 }, { seat: 3, count: 1 }],
+    }), 0);
+    const level = interpret(cards('S2'), 2, makeRules())[0]!;
+    const insights = buildCoachInsights({ ...view, publicHistory: [{ seat: 0, play: level }, { seat: 1, play: null }] }, { type: 'pass' });
+    expect(insights.known.join(' ')).toContain('本局抗贡（开局大王：下家（对手） 1 张、上家（对手） 1 张）');
+    expect(insights.known.join(' ')).toContain('下家（对手）仍持有 1 张大王');
+    expect(insights.possibilities[0]).toContain('抗贡记录表明其现在仍持有 1 张大王，不能判断其没有王');
+    expect(insights.possibilities[0]).not.toContain('可能没有王');
+  });
 });

@@ -78,6 +78,7 @@ export const randomDeterminizer: Determinizer = {
           }
         : null,
       antiTribute: view.antiTribute,
+      antiTributeJokers: view.antiTributeJokers ?? null,
       lastResult: view.lastResult,
       matchWinner: view.matchWinner,
     };

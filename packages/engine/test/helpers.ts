@@ -55,6 +55,7 @@ export function playingState(
     playedCards: [],
     tribute: null,
     antiTribute: null,
+    antiTributeJokers: null,
     lastResult: null,
     matchWinner: null,
     ...opts,

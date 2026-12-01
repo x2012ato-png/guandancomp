@@ -1,12 +1,12 @@
 import { createServer } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { createGame, reduce, pendingActors, toPlayerView, eventsForSeat, SEATS, type GameState, type ScopedEvent, type Seat } from '@guandan/engine';
 import { decisionToAction } from '@guandan/ai';
-import { CHAT_HISTORY_LIMIT, CHAT_MESSAGE_MAX_LENGTH, DEAL_DURATION_MS, DEFAULT_ROOM_ID, DEFAULT_TUNING, type BotKind, type ExternalAISettings, type ChatMessage, type ClientToServerEvents, type ServerToClientEvents, type RoomSnapshot, type GameUpdate, type CoachAdvice, type AckFn } from '@guandan/protocol';
+import { CHAT_HISTORY_LIMIT, CHAT_MESSAGE_MAX_LENGTH, DEAL_DURATION_MS, DEFAULT_ROOM_ID, DEFAULT_TUNING, MAX_ROOMS, type BotKind, type ExternalAISettings, type ChatMessage, type ClientToServerEvents, type ServerToClientEvents, type RoomSnapshot, type GameUpdate, type CoachAdvice, type AckFn } from '@guandan/protocol';
 import { SessionStore, type Session } from './sessions.ts';
 import { TokenBucket } from './rateLimit.ts';
 import { parseAction, parseConfig, parseRoomId, parseSeat, sanitizeNickname } from './validate.ts';
@@ -176,14 +176,22 @@ function schedule(r: Room) {
 }
 function commit(r: Room, state: GameState, events: readonly ScopedEvent[]) { const now = Date.now(), handEnded = (state.phase === 'handOver' || state.phase === 'matchOver') && r.game?.phase === 'playing'; r.lastBotPlayUntil = handEnded && events.some(event => event.event.type === 'played' && r.seats[event.event.seat]?.bot) ? now + BOT_PLAY_DISPLAY_MS : null; cancelAdvice(r); r.game = state; r.version++; try { playedCardsLog.record(r.id, r.seats, events); } catch (error) { console.error('Failed to write played cards log', error); } if (state.phase === 'handOver') for (const s of r.seats) if (s) s.ready = s.bot; schedule(r); broadcastRoom(r); broadcastGame(r, events); }
 function startHand(r: Room) { if (!r.game) return; const result = reduce(r.game, { type: 'startHand' }); if (result.ok) { for (const slot of r.seats) if (slot) slot.externalSession = undefined; r.dealingStartedAt = Date.now(); commit(r, result.state, result.events); } }
-function leave(s: Session) { const r = roomOf(s); if (!r) { s.roomId = null; return; } const seat = seatOf(r,s); if (seat !== null && adviceJobs.get(r)?.seat === seat) cancelAdvice(r); if (r.game && seat !== null && r.game.phase !== 'matchOver') { const slot = r.seats[seat]!; slot.bot = true; slot.botKind = 'beginner'; slot.auto = true; slot.playerId = `bot:${randomBytes(8).toString('hex')}`; slot.nickname += ' (AI)'; } else if (seat !== null) r.seats[seat] = null; r.members.delete(s.playerId); s.roomId = null; if (!r.members.size) { if (r.timer) clearTimeout(r.timer); botJobs.get(r)?.(); botJobs.delete(r); rooms.delete(r.id); return; } if (r.host === s.playerId) r.host = [...r.members][0]!; schedule(r); broadcastRoom(r); }
+function allocateRoomId(): string {
+  if (!rooms.has(DEFAULT_ROOM_ID)) return DEFAULT_ROOM_ID;
+  for (let i = 0; i < 100; i++) {
+    const candidate = String(100000 + randomInt(900000));
+    if (!rooms.has(candidate)) return candidate;
+  }
+  return randomBytes(3).toString('hex').toUpperCase();
+}
+function leave(s: Session) { const r = roomOf(s); if (!r) { s.roomId = null; return; } const seat = seatOf(r,s); if (seat !== null && adviceJobs.get(r)?.seat === seat) cancelAdvice(r); if (r.game && seat !== null && r.game.phase !== 'matchOver') { const slot = r.seats[seat]!; slot.bot = true; slot.botKind = 'beginner'; slot.auto = true; slot.playerId = `bot:${randomBytes(8).toString('hex')}`; slot.nickname += ' (AI)'; } else if (seat !== null) r.seats[seat] = null; r.members.delete(s.playerId); s.roomId = null; if (!r.members.size) { if (r.timer) clearTimeout(r.timer); cancelAdvice(r); botJobs.get(r)?.(); botJobs.delete(r); rooms.delete(r.id); return; } if (r.host === s.playerId) r.host = [...r.members][0]!; schedule(r); broadcastRoom(r); }
 io.on('connection', socket => {
   const auth = socket.handshake.auth; let s = sessions.byTokenOrNull(auth.token) ?? sessions.create(sanitizeNickname(auth.nickname));
   s.sockets.add(socket.id); s.lastSeen = Date.now(); const bucket = new TokenBucket(DEFAULT_TUNING.rate.capacity, DEFAULT_TUNING.rate.refillPerSec);
   socket.emit('session', { playerId: s.playerId, token: s.token, nickname: s.nickname, roomId: s.roomId });
   const existing = roomOf(s); if (existing) { broadcastRoom(existing); const seat = seatOf(existing,s); if (seat !== null && existing.game) socket.emit('game:update', update(existing,seat)); }
   function guard(ack: AckFn<any>): boolean { if (typeof ack !== 'function') return false; if (!bucket.take()) { fail(ack,'RATE_LIMITED','操作太频繁'); if (bucket.violations >= DEFAULT_TUNING.rate.maxViolations) socket.disconnect(true); return false; } return true; }
-  socket.on('room:create', (p, ack) => { if (!guard(ack)) return; if (s.roomId) return fail(ack,'BAD_REQUEST','请先离开当前房间'); const id = DEFAULT_ROOM_ID; if (rooms.has(id)) return fail(ack,'BAD_REQUEST','房间 666888 已存在，请加入现有房间'); const r: Room = { messages: [], id, host:s.playerId, members:new Set([s.playerId]), seats:[null,null,null,null], config:parseConfig(p?.config), game:null, version:0,timer:null,deadline:null,nextHandDeadline:null,dealingStartedAt:null,lastBotPlayUntil:null }; rooms.set(id,r); s.roomId=id; ok(ack,snapshot(r,s)); broadcastRoom(r); });
+  socket.on('room:create', (p, ack) => { if (!guard(ack)) return; if (s.roomId) return fail(ack,'BAD_REQUEST','请先离开当前房间'); if (rooms.size >= MAX_ROOMS) return fail(ack,'ROOM_LIMIT_REACHED',`最多同时允许 ${MAX_ROOMS} 个房间在线`); const id = allocateRoomId(); const r: Room = { messages: [], id, host:s.playerId, members:new Set([s.playerId]), seats:[null,null,null,null], config:parseConfig(p?.config), game:null, version:0,timer:null,deadline:null,nextHandDeadline:null,dealingStartedAt:null,lastBotPlayUntil:null }; rooms.set(id,r); s.roomId=id; ok(ack,snapshot(r,s)); broadcastRoom(r); });
   socket.on('room:join', (p,ack) => {
     if (!guard(ack)) return;
     if (s.roomId) return fail(ack,'BAD_REQUEST','请先离开当前房间');

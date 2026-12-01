@@ -272,19 +272,36 @@ describe('room service', () => {
     expect(await failed.json()).toEqual({ error: 'LOG_READ_FAILED' });
   });
 
-  it('uses the fixed room code without replacing an existing room', async () => {
-    const host = await connect(undefined, 'Host');
-    const other = await connect(undefined, 'Other');
-    const created = await host.socket.emitWithAck('room:create', {});
-    expect(created.ok && created.data.roomId).toBe('666888');
-    expect(created.ok && created.data.config.publicReturnCard).toBe(false);
-    const duplicate = await other.socket.emitWithAck('room:create', {});
-    expect(duplicate.ok).toBe(false);
-    const joined = await other.socket.emitWithAck('room:join', {roomId: '666888'});
-    expect(joined.ok && joined.data.hostId).toBe(host.session.playerId);
-    expect((await host.socket.emitWithAck('room:leave')).ok).toBe(true);
-    expect((await other.socket.emitWithAck('room:leave')).ok).toBe(true);
-    const recreated = await other.socket.emitWithAck('room:create', {});
+  it('allows up to three concurrent rooms and reuses freed slots', async () => {
+    const host1 = await connect(undefined, 'Host1');
+    const host2 = await connect(undefined, 'Host2');
+    const host3 = await connect(undefined, 'Host3');
+    const host4 = await connect(undefined, 'Host4');
+    const guest = await connect(undefined, 'Guest');
+
+    const r1 = await host1.socket.emitWithAck('room:create', {});
+    expect(r1.ok && r1.data.roomId).toBe('666888');
+    expect(r1.ok && r1.data.config.publicReturnCard).toBe(true);
+
+    const r2 = await host2.socket.emitWithAck('room:create', {});
+    expect(r2.ok).toBe(true);
+    const r3 = await host3.socket.emitWithAck('room:create', {});
+    expect(r3.ok).toBe(true);
+    if (!r1.ok || !r2.ok || !r3.ok) throw new Error('Expected 3 rooms to be created');
+
+    const ids = new Set([r1.data.roomId, r2.data.roomId, r3.data.roomId]);
+    expect(ids.size).toBe(3);
+    for (const id of ids) expect(id).toMatch(/^\d{6}$/);
+
+    const r4 = await host4.socket.emitWithAck('room:create', {});
+    expect(r4.ok).toBe(false);
+    if (!r4.ok) expect(r4.error.code).toBe('ROOM_LIMIT_REACHED');
+
+    const joined = await guest.socket.emitWithAck('room:join', { roomId: r2.data.roomId });
+    expect(joined.ok && joined.data.hostId).toBe(host2.session.playerId);
+
+    expect((await host1.socket.emitWithAck('room:leave')).ok).toBe(true);
+    const recreated = await host4.socket.emitWithAck('room:create', {});
     expect(recreated.ok && recreated.data.roomId).toBe('666888');
   });
 

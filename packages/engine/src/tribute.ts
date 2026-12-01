@@ -4,11 +4,16 @@
 import { BIG_JOKER, cardOf, cardPower, isJokerRank, isWild, type CardId, type Level } from './cards.ts';
 import type { RulesConfig } from './config.ts';
 import { isDoubleDown, nextSeat, teamOf } from './levels.ts';
-import type { Seat, TributeLink } from './types.ts';
+import type { AntiTributeJoker, Seat, TributeLink } from './types.ts';
 
 export type TributePlan =
   | { readonly kind: 'none' }
-  | { readonly kind: 'anti'; readonly payers: readonly Seat[]; readonly receivers: readonly Seat[] }
+  | {
+      readonly kind: 'anti';
+      readonly payers: readonly Seat[];
+      readonly receivers: readonly Seat[];
+      readonly jokers: readonly AntiTributeJoker[];
+    }
   | { readonly kind: 'single' | 'double'; readonly payers: readonly Seat[]; readonly receivers: readonly Seat[] };
 
 /**
@@ -27,8 +32,14 @@ export function planTribute(
   const payers: Seat[] = double ? [fo[2]!, fo[3]!] : [fo[3]!];
   const receivers: Seat[] = double ? [fo[0]!, fo[1]!] : [fo[0]!];
   if (!double && !cfg.sameTeamTribute && teamOf(fo[3]!) === teamOf(fo[0]!)) return { kind: 'none' };
-  const bigJokers = payers.flatMap((s) => hands[s]!).filter((id) => cardOf(id).rank === BIG_JOKER).length;
-  if (bigJokers >= 2) return { kind: 'anti', payers, receivers };
+  const jokers: AntiTributeJoker[] = payers
+    .map((seat) => ({
+      seat,
+      count: hands[seat]!.filter((id) => cardOf(id).rank === BIG_JOKER).length,
+    }))
+    .filter((entry) => entry.count > 0);
+  const bigJokers = jokers.reduce((sum, entry) => sum + entry.count, 0);
+  if (bigJokers >= 2) return { kind: 'anti', payers, receivers, jokers };
   return { kind: double ? 'double' : 'single', payers, receivers };
 }
 

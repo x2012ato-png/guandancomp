@@ -18,6 +18,7 @@ import type {
 } from '@guandan/engine';
 
 export const DEFAULT_ROOM_ID = '666888';
+export const MAX_ROOMS = 3;
 
 export type ErrorCode =
   | 'RATE_LIMITED'
@@ -25,6 +26,7 @@ export type ErrorCode =
   | 'NO_SESSION'
   | 'ROOM_NOT_FOUND'
   | 'ROOM_FULL'
+  | 'ROOM_LIMIT_REACHED'
   | 'SEAT_TAKEN'
   | 'NOT_HOST'
   | 'NOT_SEATED'

@@ -20,9 +20,45 @@ function seatName(view: PlayerView, seat: Seat): string {
   return (seat + 4 - view.seat) % 4 === 1 ? '下家（对手）' : '上家（对手）';
 }
 
+function antiTributeBigJokersLeft(view: PlayerView): Map<Seat, number> | null {
+  if (!view.antiTributeJokers?.length) return null;
+  const totalPlayed = view.playedCards.filter(card => cardOf(card).rank === BIG_JOKER).length;
+  const playedBySeat = new Map<Seat, number>();
+  let historyPlayed = 0;
+  for (const entry of view.publicHistory ?? []) {
+    if (!entry.play) continue;
+    const count = entry.play.cards.filter(card => cardOf(card).rank === BIG_JOKER).length;
+    if (count > 0) {
+      historyPlayed += count;
+      playedBySeat.set(entry.seat, (playedBySeat.get(entry.seat) ?? 0) + count);
+    }
+  }
+  if (historyPlayed !== totalPlayed) return null;
+  const left = new Map<Seat, number>();
+  for (const item of view.antiTributeJokers) {
+    const remaining = Math.max(0, item.count - (playedBySeat.get(item.seat) ?? 0));
+    if (remaining > 0) left.set(item.seat, remaining);
+  }
+  return left;
+}
+
 function knownInformation(view: PlayerView): string[] {
   const visible = new Set([...view.myHand, ...view.playedCards]);
   const lines: string[] = [];
+  if (view.antiTributeJokers?.length) {
+    const detail = view.antiTributeJokers.map(j => `${seatName(view, j.seat)} ${j.count} 张`).join('、');
+    const leftMap = antiTributeBigJokersLeft(view);
+    if (leftMap) {
+      const othersLeft = [...leftMap.entries()].filter(([seat]) => seat !== view.seat);
+      if (othersLeft.length) {
+        lines.push(`本局抗贡（开局大王：${detail}），目前已知 ${othersLeft.map(([seat, count]) => `${seatName(view, seat)}仍持有 ${count} 张大王`).join('、')}。`);
+      } else {
+        lines.push(`本局抗贡（开局大王：${detail}），抗贡亮出的大王均已在你的手中或已打出。`);
+      }
+    } else {
+      lines.push(`本局抗贡，开局大王分布在 ${detail}。`);
+    }
+  }
   for (const link of view.tribute?.links ?? []) {
     const card = cardLabel(link.card);
     if (visible.has(link.card)) {
@@ -92,6 +128,7 @@ function possibilities(view: PlayerView): string[] {
   const unseen = makeDeck().filter(card => !visible.has(card));
   const tricks = [view.previousTrick, view.trick].filter((trick): trick is TrickState => !!trick);
   const highSingles = highSingleEvidence(view);
+  const antiTributeLeft = antiTributeBigJokersLeft(view);
   return [1, 2, 3].map(offset => {
     const seat = ((view.seat + offset) % 4) as Seat;
     if (!view.handCounts[seat]) return `${seatName(view, seat)}已经出完。`;
@@ -132,7 +169,9 @@ function possibilities(view: PlayerView): string[] {
     if (evidence?.levelPass) {
       const source = evidence.acePass ? `曾对你的单 A 和级牌单 ${rankLabel(view.level)} 都不要` : `曾对你的级牌单 ${rankLabel(view.level)} 不要`;
       const fixedJokers = fixed.filter(card => cardOf(card).rank === SMALL_JOKER || cardOf(card).rank === BIG_JOKER);
+      const antiBigJokers = antiTributeLeft?.get(seat) ?? 0;
       if (fixedJokers.length) details.unshift(`${source}；但进还贡记录表明其现在持有 ${fixedJokers.map(cardLabel).join('、')}，不能判断其没有王`);
+      else if (antiBigJokers > 0) details.unshift(`${source}；但抗贡记录表明其现在仍持有 ${antiBigJokers} 张大王，不能判断其没有王`);
       else if (evidence.jokerPlayedAfterLevelPass) details.unshift(`${source}；但之后曾出过王，不能据此断定其当时没有王`);
       else details.unshift(`${source}，可能没有王，单张控牌能力可能较弱；也可能有王但选择保留或战术让牌，不能确定`);
     } else if (evidence?.acePass) {

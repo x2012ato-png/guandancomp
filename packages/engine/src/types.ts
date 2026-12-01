@@ -116,6 +116,11 @@ export interface TributeLink {
   readonly returnCard: CardId | null;
 }
 
+export interface AntiTributeJoker {
+  readonly seat: Seat;
+  readonly count: number;
+}
+
 export interface TributeState {
   readonly kind: 'single' | 'double';
   readonly payers: readonly Seat[];
@@ -169,6 +174,8 @@ export interface GameState {
   readonly tribute: TributeState | null;
   /** 本局是否抗贡 */
   readonly antiTribute: readonly Seat[] | null;
+  /** 抗贡时各家亮出的大王分布（仅包含持有大王的进贡方座位） */
+  readonly antiTributeJokers?: readonly AntiTributeJoker[] | null;
   readonly lastResult: HandResult | null;
   readonly matchWinner: Team | null;
 }
@@ -177,7 +184,7 @@ export interface GameState {
 
 export type GameEvent =
   | { readonly type: 'handStarted'; readonly handNo: number; readonly level: Level; readonly levelTeam: Team | null }
-  | { readonly type: 'antiTribute'; readonly seats: readonly Seat[] }
+  | { readonly type: 'antiTribute'; readonly seats: readonly Seat[]; readonly jokers?: readonly AntiTributeJoker[] }
   | { readonly type: 'tributeRequired'; readonly kind: 'single' | 'double'; readonly payers: readonly Seat[] }
   | { readonly type: 'tributePaid'; readonly from: Seat; readonly card: CardId }
   | { readonly type: 'tributeAssigned'; readonly links: readonly { from: Seat; to: Seat; card: CardId }[] }
@@ -257,6 +264,7 @@ export interface PlayerView {
   readonly playedCards: readonly CardId[];
   readonly tribute: TributeView | null;
   readonly antiTribute: readonly Seat[] | null;
+  readonly antiTributeJokers?: readonly AntiTributeJoker[] | null;
   readonly myDuty: PendingDuty;
   readonly lastResult: HandResult | null;
   readonly matchWinner: Team | null;

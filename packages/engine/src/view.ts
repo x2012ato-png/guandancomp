@@ -50,6 +50,7 @@ export function toPlayerView(state: GameState, seat: Seat): PlayerView {
     playedCards: [...state.playedCards],
     tribute,
     antiTribute: state.antiTribute,
+    antiTributeJokers: state.antiTributeJokers ? state.antiTributeJokers.map((j) => ({ ...j })) : null,
     myDuty,
     lastResult: state.lastResult,
     matchWinner: state.matchWinner,
